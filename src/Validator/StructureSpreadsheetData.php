@@ -77,11 +77,14 @@ class StructureSpreadsheetData
     /** @return Generator<int, array<int, mixed>> */
     protected function normalizedRows(): Generator
     {
-        $rows = array_slice($this->worksheet, 2);
+        // Some exported spreadsheets contain only the header row and start the
+        // first register on row 2. The original template format has a second
+        // row with labels, so keep supporting both layouts.
+        $rows = array_slice($this->worksheet, $this->dataStartIndex());
         $currentModel = null;
         $currentModelLine = null;
         $numCols = count($this->headers);
-        $lineNumber = 3;
+        $lineNumber = $this->dataStartIndex() + 1;
 
         foreach ($rows as $row) {
             $row = array_pad($row, $numCols, null);
@@ -112,6 +115,24 @@ class StructureSpreadsheetData
             $this->currentNormalizedRowLine = $currentModelLine ?? 0;
             yield $currentModel;
         }
+    }
+
+    protected function dataStartIndex(): int
+    {
+        if (! isset($this->worksheet[1]) || ! is_array($this->worksheet[1])) {
+            return 1;
+        }
+
+        $nonEmptyCells = 0;
+        foreach ($this->worksheet[1] as $cell) {
+            if (! $this->isEmptyCell($cell)) {
+                $nonEmptyCells++;
+            }
+        }
+
+        // A label row normally fills most of the columns. A sparse second row
+        // is a register row in spreadsheets exported without labels.
+        return $nonEmptyCells >= (int) ceil(count($this->headers) * 0.5) ? 2 : 1;
     }
 
     /** @param array<int, mixed> $row */
