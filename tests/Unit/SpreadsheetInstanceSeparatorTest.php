@@ -47,4 +47,23 @@ final class SpreadsheetInstanceSeparatorTest extends TestCase
 
         self::assertSame($expected, (new SpreadsheetInstanceSeparator())->separate($worksheet));
     }
+
+    #[Test]
+    public function itUsesUcAsTheInstanceMarkerWhenUcIsNotTheFirstColumn(): void
+    {
+        $worksheet = [
+            ['controle_versao', 'uuid', 'uc', 'campo'],
+            ['Controle', 'UUID', 'Unidade de Conservação', 'Campo'],
+            [null, null, 'uc_1', 'valor_1'],
+            [null, null, null, 'valor_2'],
+            [null, null, 'uc_2', 'valor_3'],
+        ];
+
+        $result = (new SpreadsheetInstanceSeparator())->separate($worksheet);
+
+        self::assertCount(2, $result['collects']);
+        self::assertSame('uc_1', $result['collects'][0]['collect'][0][2]);
+        self::assertCount(2, $result['collects'][0]['collect']);
+        self::assertSame('uc_2', $result['collects'][1]['collect'][0][2]);
+    }
 }

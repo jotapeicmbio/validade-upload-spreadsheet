@@ -29,6 +29,7 @@ final class SpreadsheetInstanceSeparator
         $header = $worksheet[0] ?? [];
         $label = $worksheet[1] ?? [];
         $rows = array_slice($worksheet, 2);
+        $recordStartColumnIndex = $this->findHeaderIndex($header, 'uc');
 
         $collects = [];
         $currentRows = [];
@@ -37,7 +38,7 @@ final class SpreadsheetInstanceSeparator
         foreach ($rows as $index => $row) {
             $lineNumber = $index + 3;
 
-            if ($this->isNewInstanceRow($row) && $currentRows !== []) {
+            if ($this->isNewInstanceRow($row, $recordStartColumnIndex) && $currentRows !== []) {
                 $collects[] = [
                     'start_line' => $currentStartLine ?? 3,
                     'collect' => $currentRows,
@@ -78,11 +79,23 @@ final class SpreadsheetInstanceSeparator
     /**
      * @param array<int, mixed> $row
      */
-    protected function isNewInstanceRow(array $row): bool
+    protected function isNewInstanceRow(array $row, ?int $recordStartColumnIndex = null): bool
     {
-        $firstCell = $row[0] ?? null;
+        $firstCell = $row[$recordStartColumnIndex ?? 0] ?? null;
 
         return ! $this->isEmptyCell($firstCell);
+    }
+
+    /** @param array<int, mixed> $headers */
+    protected function findHeaderIndex(array $headers, string $headerName): ?int
+    {
+        foreach ($headers as $index => $header) {
+            if (is_string($header) && trim($header) === $headerName) {
+                return $index;
+            }
+        }
+
+        return null;
     }
 
     /**

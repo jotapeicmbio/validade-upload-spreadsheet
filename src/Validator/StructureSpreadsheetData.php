@@ -14,6 +14,7 @@ class StructureSpreadsheetData
     protected array $headers = [];
     /** @var array<string, true> */
     protected array $repeatGroupKeys = [];
+    protected ?int $recordStartColumnIndex = null;
     /** @var array<int, int> */
     protected array $structuredRowLines = [];
     protected bool $shouldStructure = false;
@@ -27,6 +28,7 @@ class StructureSpreadsheetData
     {
         $this->worksheet = array_values($worksheet);
         $this->headers = $this->worksheet[0] ?? [];
+        $this->recordStartColumnIndex = $this->findHeaderIndex('uc');
         foreach ($repeatGroupKeys as $groupKey) {
             if (! is_string($groupKey) || $groupKey === '') {
                 continue;
@@ -138,6 +140,10 @@ class StructureSpreadsheetData
     /** @param array<int, mixed> $row */
     protected function isModelRow(array $row): bool
     {
+        if ($this->recordStartColumnIndex !== null) {
+            return ! $this->isEmptyCell($row[$this->recordStartColumnIndex] ?? null);
+        }
+
         foreach ($row as $index => $cell) {
             if ($this->isEmptyCell($cell)) {
                 continue;
@@ -147,6 +153,17 @@ class StructureSpreadsheetData
         }
 
         return false;
+    }
+
+    protected function findHeaderIndex(string $headerName): ?int
+    {
+        foreach ($this->headers as $index => $header) {
+            if (is_string($header) && trim($header) === $headerName) {
+                return $index;
+            }
+        }
+
+        return null;
     }
 
     /** @return Generator<int, array<string, mixed>> */
