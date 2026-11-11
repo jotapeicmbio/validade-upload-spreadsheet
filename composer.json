@@ -41,7 +41,7 @@
     },
     "require": {
         "phpoffice/phpspreadsheet": "^5.10",
-        "icmbio/validate-xpath-expression": "1.0.2",
+        "icmbio/validate-xpath-expression": "1.0.3",
         "ramsey/uuid": "4.9.4"
     },
         "scripts": {
