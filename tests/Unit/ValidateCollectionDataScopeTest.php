@@ -252,8 +252,6 @@ final class ValidateCollectionDataScopeTest extends TestCase
     {
         $reflection = new ReflectionClass(ValidateCollectionData::class);
         $method = $reflection->getMethod('buildContext');
-        $method->setAccessible(true);
-
         /** @var array<string, mixed> $context */
         $context = $method->invoke(new ValidateCollectionData(), $data, $parentContext);
 

@@ -88,16 +88,16 @@ class DataCollectionSpreadsheetReviewPipelineTest extends TestCase
         $this->assertSame('registro_1', $result[0]['campo_1']);
         $this->assertSame('base_1', $result[0]['campo_2']);
         $this->assertCount(1, $result[0]['grupo_1']);
-        $this->assertSame('grupo_1_a', $result[0]['grupo_1'][0]['grupo_1/campo_1']);
-        $this->assertSame('grupo_campo_1_a', $result[0]['grupo_1'][0]['grupo_1/grupo_campo_1']);
+        $this->assertSame('grupo_1_a', $result[0]['grupo_1'][0]['campo_1']);
+        $this->assertSame('grupo_campo_1_a', $result[0]['grupo_1'][0]['grupo_campo_1']);
         $this->assertCount(4, $result[0]['grupo_1'][0]['biometria_registro']);
         $this->assertSame(
             '18',
-            $result[0]['grupo_1'][0]['biometria_registro'][0]['grupo_1/biometria_registro/comprimento_total_cm'],
+            $result[0]['grupo_1'][0]['biometria_registro'][0]['comprimento_total_cm'],
         );
         $this->assertSame(
             '19',
-            $result[0]['grupo_1'][0]['biometria_registro'][3]['grupo_1/biometria_registro/comprimento_total_cm'],
+            $result[0]['grupo_1'][0]['biometria_registro'][3]['comprimento_total_cm'],
         );
     }
 
@@ -377,9 +377,9 @@ class DataCollectionSpreadsheetReviewPipelineTest extends TestCase
             ])
             ->process();
 
-        self::assertSame(2, $result[0]['grupo_1'][0]['grupo_1/total_individuos']);
-        self::assertSame(18, $result[0]['grupo_1'][0]['biometria_registro'][0]['grupo_1/biometria_registro/comprimento_total_cm']);
-        self::assertSame(19, $result[0]['grupo_1'][0]['biometria_registro'][1]['grupo_1/biometria_registro/comprimento_total_cm']);
+        self::assertSame(2, $result[0]['grupo_1'][0]['total_individuos']);
+        self::assertSame(18, $result[0]['grupo_1'][0]['biometria_registro'][0]['comprimento_total_cm']);
+        self::assertSame(19, $result[0]['grupo_1'][0]['biometria_registro'][1]['comprimento_total_cm']);
     }
 
     #[Test]
@@ -704,19 +704,15 @@ class DataCollectionSpreadsheetReviewPipelineTest extends TestCase
         $pipeline = new DataCollectionSpreadsheetReviewPipeline();
         $reflection = new ReflectionClass($pipeline);
         $property = $reflection->getProperty('data_collection');
-        $property->setAccessible(true);
         $property->setValue($pipeline, $worksheet);
 
         $headersProperty = $reflection->getProperty('spreadsheet_headers');
-        $headersProperty->setAccessible(true);
         $headersProperty->setValue($pipeline, $worksheet[0] ?? []);
 
         $preparedProperty = $reflection->getProperty('data_collection_prepared');
-        $preparedProperty->setAccessible(true);
         $preparedProperty->setValue($pipeline, false);
 
         $compatibilityProperty = $reflection->getProperty('compatibility_checked');
-        $compatibilityProperty->setAccessible(true);
         $compatibilityProperty->setValue($pipeline, false);
 
         return $pipeline;

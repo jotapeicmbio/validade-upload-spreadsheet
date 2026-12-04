@@ -25,26 +25,26 @@ final class SpreadsheetStructureSampleTest extends TestCase
                 'campo_b' => 'valor_b',
                 'grupo_a' => [
                     [
-                        'grupo_a/campo_a' => 'valor_c',
-                        'grupo_a/campo_b' => 'valor_d',
+                        'campo_a' => 'valor_c',
+                        'campo_b' => 'valor_d',
                     ],
                     [
-                        'grupo_a/campo_a' => 'valor_e',
-                        'grupo_a/campo_b' => 'valor_f',
+                        'campo_a' => 'valor_e',
+                        'campo_b' => 'valor_f',
                     ],
                 ],
                 'grupo_b' => [
                     [
-                        'grupo_b/campo_a' => 'valor_g',
-                        'grupo_b/campo_b' => 'valor_h',
+                        'campo_a' => 'valor_g',
+                        'campo_b' => 'valor_h',
                         'grupo_c' => [
                             [
-                                'grupo_b/grupo_c/campo_a' => 'valor_i',
-                                'grupo_b/grupo_c/campo_b' => 'valor_j',
+                                'campo_a' => 'valor_i',
+                                'campo_b' => 'valor_j',
                             ],
                             [
-                                'grupo_b/grupo_c/campo_a' => 'valor_k',
-                                'grupo_b/grupo_c/campo_b' => 'valor_l',
+                                'campo_a' => 'valor_k',
+                                'campo_b' => 'valor_l',
                             ],
                         ],
                     ],
@@ -138,7 +138,6 @@ final class SpreadsheetStructureSampleTest extends TestCase
             'compatibility_checked' => false,
         ] as $propertyName => $value) {
             $property = $reflection->getProperty($propertyName);
-            $property->setAccessible(true);
             $property->setValue($pipeline, $value);
         }
 
