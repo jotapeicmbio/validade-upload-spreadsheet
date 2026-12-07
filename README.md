@@ -31,6 +31,8 @@ O pacote cobre o fluxo abaixo:
 
 Veja também [docs/fluxo-desmontado.md](/home/icmbio/project/validade-upload-spreadsheet/docs/fluxo-desmontado.md) para a divisão por classes e entradas/saídas, e [docs/exemplos-fluxo.md](/home/icmbio/project/validade-upload-spreadsheet/docs/exemplos-fluxo.md) para exemplos genéricos de entrada e saída.
 
+Os apontamentos de complexidade e tamanho encontrados pelo PHPMD estão documentados em [docs/analise-phpmd.md](docs/analise-phpmd.md); o relatório original está em [analise.txt](analise.txt).
+
 ## Fluxo recomendado
 
 ### 1. Ler e estruturar a planilha

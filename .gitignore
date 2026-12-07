@@ -18,3 +18,5 @@
 data_collection_convert_pipeline.php
 TODO
 /logs
+phpmd-report.html
+phpmd.baseline.xml
