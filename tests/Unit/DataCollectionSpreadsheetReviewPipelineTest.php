@@ -606,6 +606,62 @@ class DataCollectionSpreadsheetReviewPipelineTest extends TestCase
     }
 
     #[Test]
+    public function pipelineShouldResolveRepeatedStationAndUnitNamesWithinSelectedUc(): void
+    {
+        $pipeline = $this->makePipelineWithSpreadsheet([
+            ['uc', 'estacao_amostral', 'unidade_amostral'],
+            ['UC', 'Estação', 'Unidade'],
+            ['UC 3', 'Estação', 'Unidade'],
+        ]);
+
+        $choices = [
+            'uc' => [
+                ['label' => 'UC 1', 'name' => 101],
+                ['label' => 'UC 2', 'name' => 202],
+                ['label' => 'UC 3', 'name' => 303],
+            ],
+            'estacao_amostral' => [
+                ['label' => 'Estação', 'name' => 1011, 'uc' => 101],
+                ['label' => 'Estação', 'name' => 1012, 'uc' => 101],
+                ['label' => 'Estação', 'name' => 2021, 'uc' => 202],
+                ['label' => 'Estação', 'name' => 2022, 'uc' => 202],
+                ['label' => 'Estação', 'name' => 3031, 'uc' => 303],
+                ['label' => 'Estação', 'name' => 3032, 'uc' => 303],
+            ],
+            'unidade_amostral' => [
+                ['label' => 'Unidade', 'name' => 10111, 'uc' => 101, 'estacao_amostral' => 1011],
+                ['label' => 'Unidade', 'name' => 10112, 'uc' => 101, 'estacao_amostral' => 1011],
+                ['label' => 'Unidade', 'name' => 10121, 'uc' => 101, 'estacao_amostral' => 1012],
+                ['label' => 'Unidade', 'name' => 10122, 'uc' => 101, 'estacao_amostral' => 1012],
+                ['label' => 'Unidade', 'name' => 20211, 'uc' => 202, 'estacao_amostral' => 2021],
+                ['label' => 'Unidade', 'name' => 20212, 'uc' => 202, 'estacao_amostral' => 2021],
+                ['label' => 'Unidade', 'name' => 20221, 'uc' => 202, 'estacao_amostral' => 2022],
+                ['label' => 'Unidade', 'name' => 20222, 'uc' => 202, 'estacao_amostral' => 2022],
+                ['label' => 'Unidade', 'name' => 30311, 'uc' => 303, 'estacao_amostral' => 3031],
+                ['label' => 'Unidade', 'name' => 30312, 'uc' => 303, 'estacao_amostral' => 3031],
+                ['label' => 'Unidade', 'name' => 30321, 'uc' => 303, 'estacao_amostral' => 3032],
+                ['label' => 'Unidade', 'name' => 30322, 'uc' => 303, 'estacao_amostral' => 3032],
+            ],
+        ];
+
+        $result = $pipeline
+            ->validateCollectionFromJson([
+                'children' => [
+                    ['name' => 'uc', 'type' => 'select one'],
+                    ['name' => 'estacao_amostral', 'type' => 'select one'],
+                    ['name' => 'unidade_amostral', 'type' => 'select one'],
+                ],
+            ], $choices)
+            ->process();
+
+        $this->assertSame([
+            'uc' => 303,
+            'estacao_amostral' => 3031,
+            'unidade_amostral' => 30311,
+        ], $result[0]);
+    }
+
+    #[Test]
     public function pipelineShouldFillMissingUuidFieldsWhenPathIsDeclared(): void
     {
         $pipeline = new class extends DataCollectionSpreadsheetReviewPipeline {

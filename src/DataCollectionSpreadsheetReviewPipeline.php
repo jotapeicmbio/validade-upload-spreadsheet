@@ -894,7 +894,17 @@ class DataCollectionSpreadsheetReviewPipeline
                 continue;
             }
 
-            foreach ($this->dynamic_choices as $fieldName => $options) {
+            $dynamicChoices = $this->dynamic_choices;
+            $fieldOrder = ['uc', 'estacao_amostral', 'unidade_amostral'];
+            uksort($dynamicChoices, static function (string|int $left, string|int $right) use ($fieldOrder): int {
+                $leftOrder = array_search($left, $fieldOrder, true);
+                $rightOrder = array_search($right, $fieldOrder, true);
+
+                return ($leftOrder === false ? count($fieldOrder) : $leftOrder)
+                    <=> ($rightOrder === false ? count($fieldOrder) : $rightOrder);
+            });
+
+            foreach ($dynamicChoices as $fieldName => $options) {
                 if (! array_key_exists($fieldName, $collection) || ! is_array($options)) {
                     continue;
                 }
@@ -905,7 +915,12 @@ class DataCollectionSpreadsheetReviewPipeline
                     continue;
                 }
 
-                $matchedOption = $this->findDynamicChoiceByLabel($currentValue, $options);
+                $matchedOption = $this->findDynamicChoiceByLabel(
+                    $currentValue,
+                    $options,
+                    $fieldName,
+                    $collections[$index],
+                );
 
                 if ($matchedOption === null) {
                     $sourceLine = $this->structured_row_lines[$index] ?? null;
@@ -950,19 +965,64 @@ class DataCollectionSpreadsheetReviewPipeline
      * @param list<array<string, mixed>> $options
      * @return array<string, mixed>|null
      */
-    protected function findDynamicChoiceByLabel(mixed $currentValue, array $options): ?array
+    protected function findDynamicChoiceByLabel(
+        mixed $currentValue,
+        array $options,
+        string|int $fieldName,
+        array $collection,
+    ): ?array
     {
+        $matches = [];
         foreach ($options as $option) {
             if (! is_array($option) || ! array_key_exists('label', $option)) {
                 continue;
             }
 
             if ((string) $option['label'] === (string) $currentValue) {
-                return $option;
+                $matches[] = $option;
             }
         }
 
-        return null;
+        if ($matches === []) {
+            return null;
+        }
+
+        $parentFields = match ($fieldName) {
+            'estacao_amostral' => ['uc'],
+            'unidade_amostral' => ['uc', 'estacao_amostral'],
+            default => [],
+        };
+
+        foreach ($parentFields as $parentField) {
+            $hasRelationshipData = false;
+            foreach ($matches as $option) {
+                if (array_key_exists($parentField, $option)) {
+                    $hasRelationshipData = true;
+                    break;
+                }
+            }
+
+            if (! $hasRelationshipData) {
+                continue;
+            }
+
+            if (! array_key_exists($parentField, $collection)) {
+                return null;
+            }
+
+            $parentValue = $collection[$parentField];
+            $matches = array_values(array_filter(
+                $matches,
+                static fn (array $option): bool => array_key_exists($parentField, $option)
+                    && (string) $option[$parentField] === (string) $parentValue,
+            ));
+
+            if ($matches === []) {
+                return null;
+            }
+        }
+
+        return $matches[0];
     }
 
     protected function spreadsheetLineFromIndex(int $index): int
