@@ -20,3 +20,4 @@ TODO
 /logs
 phpmd-report.html
 phpmd.baseline.xml
+.tool-versions
