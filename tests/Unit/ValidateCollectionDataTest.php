@@ -73,11 +73,85 @@ final class ValidateCollectionDataTest extends TestCase
             ],
         ];
 
-        $data = ['coletor/nome' => 'A'];
+        $data = ['coletor/nome' => ''];
 
         $errors = ValidateCollectionData::createErrorsList($data, $validators);
 
         self::assertSame([], $errors);
+    }
+
+    #[Test]
+    public function valida_texto_quando_select_one_relevante_estiver_marcado_com_sim(): void
+    {
+        $validators = [
+            'coletor/possui_nome' => [
+                'type' => 'select_one',
+                'relevant' => 'true()',
+                'required' => 'false()',
+                'required_message' => 'Campo obrigatorio',
+                'constraint' => 'true()',
+                'constraint_message' => 'Erro',
+                'choices' => ['sim', 'nao'],
+            ],
+            'coletor/nome' => [
+                'type' => 'text',
+                'relevant' => "selected( \${possui_nome}, 'sim')",
+                'required' => 'false()',
+                'required_message' => 'Campo obrigatorio',
+                'constraint' => 'string-length(.) >= 3',
+                'constraint_message' => 'Nome muito curto',
+                'choices' => null,
+            ],
+        ];
+
+        $data = [
+            'coletor/possui_nome' => 'sim',
+            'coletor/nome' => 'nome longo',
+        ];
+
+        $errors = ValidateCollectionData::createErrorsList($data, $validators);
+
+        self::assertSame([], $errors);
+    }
+
+    #[Test]
+    public function valida_texto_quando_select_one_relevante_estiver_marcado_com_nao(): void
+    {
+        $validators = [
+            'coletor/possui_nome' => [
+                'type' => 'select_one',
+                'relevant' => 'true()',
+                'required' => 'false()',
+                'required_message' => 'Campo obrigatorio',
+                'constraint' => 'true()',
+                'constraint_message' => 'Erro',
+                'choices' => ['sim', 'nao'],
+            ],
+            'coletor/nome' => [
+                'type' => 'text',
+                'relevant' => "selected( \${possui_nome}, 'sim')",
+                'required' => 'false()',
+                'required_message' => 'Campo obrigatorio',
+                'constraint' => 'string-length(.) >= 3',
+                'constraint_message' => 'Nome muito curto',
+                'choices' => null,
+            ],
+        ];
+
+        $data = [
+            'coletor/possui_nome' => 'nao',
+            'coletor/nome' => 'nome longo',
+        ];
+
+        $errors = ValidateCollectionData::createErrorsList($data, $validators);
+
+        self::assertCount(1, $errors);
+        self::assertSame('coletor/nome', $errors[0]['key']);
+        self::assertSame('nome longo', $errors[0]['value']);
+        self::assertSame(
+            'O campo "coletor/nome" não deveria ser preenchido pois não satisfaz uma condição anterior',
+            $errors[0]['message'],
+        );
     }
 
     #[Test]

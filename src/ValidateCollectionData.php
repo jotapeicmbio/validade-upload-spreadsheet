@@ -178,6 +178,19 @@ class ValidateCollectionData
         try {
             $isRelevant = (bool) Xpath::validate($relevanceExpression, $fieldValue, $context);
             if (! $isRelevant) {
+                if ($this->hasValue($fieldValue)) {
+                    $errors[] = $this->buildError(
+                        $index,
+                        $fieldKey,
+                        $fieldValue,
+                        sprintf(
+                            'O campo "%s" não deveria ser preenchido pois não satisfaz uma condição anterior',
+                            $fieldKey,
+                        ),
+                        $sourceLine,
+                    );
+                }
+
                 return $errors;
             }
         } catch (\Throwable $exception) {
