@@ -106,12 +106,14 @@ final class ValidateCollectionDataTest extends TestCase
 
         $data = [
             'coletor/possui_nome' => 'sim',
-            'coletor/nome' => 'nome longo',
+            'coletor/nome' => 'Al',
         ];
 
         $errors = ValidateCollectionData::createErrorsList($data, $validators);
 
-        self::assertSame([], $errors);
+        self::assertCount(1, $errors);
+        self::assertSame('coletor/nome', $errors[0]['key']);
+        self::assertSame('Nome muito curto', $errors[0]['message']);
     }
 
     #[Test]
