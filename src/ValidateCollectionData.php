@@ -47,33 +47,38 @@ class ValidateCollectionData
         ?array $parentContext,
         ?array $taxons,
         ?int $sourceLine = null,
+        ?string $fieldPathPrefix = null,
     ): array {
         $errors = [];
         $context = $this->buildContext($data, $parentContext);
         $sourceLine ??= $this->extractSourceLine($data) ?? $this->spreadsheetLineFromIndex($index);
 
         foreach ($data as $fieldKey => $fieldValue) {
-            if (! array_key_exists($fieldKey, $validators)) {
+            $validatorKey = array_key_exists($fieldKey, $validators)
+                ? (string) $fieldKey
+                : ($fieldPathPrefix !== null ? $fieldPathPrefix . '/' . $fieldKey : null);
+
+            if ($validatorKey === null || ! array_key_exists($validatorKey, $validators)) {
                 continue;
             }
 
-            $fieldValidator = $validators[$fieldKey];
+            $fieldValidator = $validators[$validatorKey];
             $fieldType = (string) ($fieldValidator['type'] ?? 'text');
 
-            if ($fieldType === 'calculate' && str_ends_with($fieldKey, 'uuid') && $this->hasValue($fieldValue)) {
+            if ($fieldType === 'calculate' && str_ends_with($validatorKey, 'uuid') && $this->hasValue($fieldValue)) {
                 if (! $this->isValidUuid((string) $fieldValue)) {
-                    $errors[] = $this->buildError($index, $fieldKey, $fieldValue, 'UUID invalido.', $sourceLine);
+                    $errors[] = $this->buildError($index, $validatorKey, $fieldValue, 'UUID invalido.', $sourceLine);
                 }
             }
 
             if ($fieldType === 'integer' && $this->hasValue($fieldValue) && ! $this->isValidIntegerValue($fieldValue)) {
-                $errors[] = $this->buildError($index, $fieldKey, $fieldValue, 'E esperado um valor inteiro.', $sourceLine);
+                $errors[] = $this->buildError($index, $validatorKey, $fieldValue, 'E esperado um valor inteiro.', $sourceLine);
             }
 
             if ($fieldType === 'repeat' && $this->isRepeatGroupValue($fieldValue)) {
                 $errors = array_merge(
                     $errors,
-                    $this->validateRepeatGroup($fieldKey, $fieldValue, $fieldValidator, $validators, $index, $context, $taxons, $sourceLine),
+                    $this->validateRepeatGroup($validatorKey, $fieldValue, $fieldValidator, $validators, $index, $context, $taxons, $sourceLine),
                 );
 
                 continue;
@@ -81,7 +86,7 @@ class ValidateCollectionData
 
             $errors = array_merge(
                 $errors,
-                $this->validateScalarField($fieldKey, $fieldValue, $fieldValidator, $context, $index, $taxons, $sourceLine),
+                $this->validateScalarField($validatorKey, $fieldValue, $fieldValidator, $context, $index, $taxons, $sourceLine),
             );
         }
 
@@ -174,21 +179,40 @@ class ValidateCollectionData
         $errors = [];
         $mustValidateConstraint = true;
         $relevanceExpression = (string) ($fieldValidator['relevant'] ?? 'true()');
+        $relevanceExpressionForEvaluation = $this->normalizeScopedExpression($relevanceExpression);
 
         try {
-            $isRelevant = (bool) Xpath::validate($relevanceExpression, $fieldValue, $context);
+            $isRelevant = (bool) Xpath::validate($relevanceExpressionForEvaluation, $fieldValue, $context);
             if (! $isRelevant) {
                 if ($this->hasValue($fieldValue)) {
-                    $errors[] = $this->buildError(
-                        $index,
-                        $fieldKey,
-                        $fieldValue,
-                        sprintf(
-                            'O campo "%s" não deveria ser preenchido pois não satisfaz uma condição anterior',
+                    $constraintExpression = (string) ($fieldValidator['constraint'] ?? 'true()');
+                    $constraintExpressionForEvaluation = $this->normalizeScopedExpression($constraintExpression);
+
+                    try {
+                        $isConstraintValid = (bool) Xpath::validate($constraintExpressionForEvaluation, $fieldValue, $context);
+                        $message = $isConstraintValid
+                            ? sprintf(
+                                'O campo "%s" não deveria ser preenchido pois não satisfaz uma condição anterior',
+                                $fieldKey,
+                            )
+                            : (string) ($fieldValidator['constraint_message'] ?? 'Erro');
+
+                        $errors[] = $this->buildError(
+                            $index,
                             $fieldKey,
-                        ),
-                        $sourceLine,
-                    );
+                            $fieldValue,
+                            $message,
+                            $sourceLine,
+                        );
+                    } catch (\Throwable $exception) {
+                        $errors[] = $this->buildError(
+                            $index,
+                            $fieldKey,
+                            $fieldValue,
+                            sprintf(self::INVALID_EXPRESSION_MESSAGE, $constraintExpression, $exception->getMessage()),
+                            $sourceLine,
+                        );
+                    }
                 }
 
                 return $errors;
@@ -229,9 +253,10 @@ class ValidateCollectionData
         }
 
         $constraintExpression = (string) ($fieldValidator['constraint'] ?? 'true()');
+        $constraintExpressionForEvaluation = $this->normalizeScopedExpression($constraintExpression);
         try {
             if ($mustValidateConstraint && ! $this->isEmptyConstraintValue($fieldValue)) {
-                $isValid = (bool) Xpath::validate($constraintExpression, $fieldValue, $context);
+                $isValid = (bool) Xpath::validate($constraintExpressionForEvaluation, $fieldValue, $context);
                 if (! $isValid) {
                     $errors[] = $this->buildError(
                         $index,
@@ -309,7 +334,7 @@ class ValidateCollectionData
                 }
                 $errors = array_merge(
                     $errors,
-                    $this->collectErrors($childNode, $validators, $runningIndex, $context, $taxons, $sourceLine),
+                    $this->collectErrors($childNode, $validators, $runningIndex, $context, $taxons, $sourceLine, $fieldKey),
                 );
             }
 
@@ -474,6 +499,15 @@ class ValidateCollectionData
             'value' => $fieldValue,
             'message' => $message,
         ];
+    }
+
+    protected function normalizeScopedExpression(string $expression): string
+    {
+        return preg_replace_callback(
+            '/\.\.\/([a-zA-Z_][a-zA-Z0-9_]*)/',
+            static fn (array $matches): string => '${' . $matches[1] . '}',
+            $expression,
+        ) ?? $expression;
     }
 
     protected function spreadsheetLineFromIndex(int $index): int

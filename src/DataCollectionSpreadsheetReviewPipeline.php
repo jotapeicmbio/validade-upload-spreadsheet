@@ -6,6 +6,7 @@ namespace Icmbio\ValidateRegister;
 
 use Icmbio\ValidateRegister\Enums\DataCollectionSelectorKey;
 use Icmbio\ValidateRegister\Validator\StructureSpreadsheetData;
+use Icmbio\ValidateXpathExpression\Xpath;
 use InvalidArgumentException;
 use Ramsey\Uuid\Uuid;
 
@@ -37,6 +38,8 @@ class DataCollectionSpreadsheetReviewPipeline
     protected array $errors = [];
     protected array $dynamic_choices = [];
     protected array $form_definition = [];
+    /** @var array<string, string> */
+    protected array $choice_filters_by_field_path = [];
     protected ?XformSchema $xform_schema = null;
     protected array $uuid_field_paths = [];
     protected array $repeat_group_keys = [];
@@ -171,6 +174,7 @@ class DataCollectionSpreadsheetReviewPipeline
     {
         $this->form_definition = $formDefinition;
         $this->dynamic_choices = $dynamicChoices;
+        $this->choice_filters_by_field_path = $this->collectChoiceFilters($formDefinition['children'] ?? []);
         $this->validators = CreateValidatorsStructure::build($formDefinition['children'] ?? [], $dynamicChoices);
         $this->xform_schema = isset($formDefinition['children']) && is_array($formDefinition['children'])
             ? XformSchema::fromArray($formDefinition)
@@ -987,6 +991,25 @@ class DataCollectionSpreadsheetReviewPipeline
             return null;
         }
 
+        $choiceFilter = $this->choice_filters_by_field_path[(string) $fieldName] ?? null;
+        if ($choiceFilter !== null && $this->choiceFilterHasChoiceColumns($choiceFilter, $options)) {
+            $matches = array_values(array_filter(
+                $matches,
+                fn (array $option): bool => $this->matchesChoiceFilter($choiceFilter, $option, $collection),
+            ));
+
+            if ($matches === []) {
+                return null;
+            }
+
+            $matchedNames = array_values(array_unique(array_map(
+                static fn (array $option): string => (string) ($option['name'] ?? ''),
+                $matches,
+            )));
+
+            return count($matchedNames) === 1 ? $matches[0] : null;
+        }
+
         $parentFields = match ($fieldName) {
             'estacao_amostral' => ['uc'],
             'unidade_amostral' => ['uc', 'estacao_amostral'],
@@ -1023,6 +1046,148 @@ class DataCollectionSpreadsheetReviewPipeline
         }
 
         return $matches[0];
+    }
+
+    /** @param list<array<string, mixed>> $options */
+    protected function choiceFilterHasChoiceColumns(string $choiceFilter, array $options): bool
+    {
+        $expression = preg_replace(
+            '/\$\{[^}]+\}|"(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\'/',
+            '',
+            $choiceFilter,
+        );
+        if (! is_string($expression)) {
+            return false;
+        }
+
+        preg_match_all('/\b([a-zA-Z_][a-zA-Z0-9_]*)\b(?!\s*\()/', $expression, $matches);
+        $columns = array_values(array_diff($matches[1] ?? [], ['and', 'or', 'div', 'mod', 'true', 'false']));
+        if ($columns === []) {
+            return true;
+        }
+
+        foreach ($columns as $column) {
+            $isAvailable = false;
+            foreach ($options as $option) {
+                if (array_key_exists($column, $option)) {
+                    $isAvailable = true;
+                    break;
+                }
+            }
+
+            if (! $isAvailable) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param array<int, mixed> $nodes
+     * @return array<string, string>
+     */
+    protected function collectChoiceFilters(array $nodes, ?string $prefix = null): array
+    {
+        $choiceFilters = [];
+
+        foreach ($nodes as $node) {
+            if (! is_array($node)) {
+                continue;
+            }
+
+            $name = trim((string) ($node['name'] ?? ''));
+            if ($name === '') {
+                continue;
+            }
+
+            $fieldPath = $prefix !== null && $prefix !== '' ? $prefix . '/' . $name : $name;
+            $choiceFilter = $node['choice_filter'] ?? null;
+            if (is_string($choiceFilter) && trim($choiceFilter) !== '') {
+                $choiceFilters[$fieldPath] = trim($choiceFilter);
+            }
+
+            if (isset($node['children']) && is_array($node['children'])) {
+                $choiceFilters += $this->collectChoiceFilters($node['children'], $fieldPath);
+            }
+        }
+
+        return $choiceFilters;
+    }
+
+    /**
+     * @param array<string, mixed> $option
+     * @param array<string, mixed> $collection
+     */
+    protected function matchesChoiceFilter(string $choiceFilter, array $option, array $collection): bool
+    {
+        $expression = preg_replace_callback(
+            '/\$\{([a-zA-Z_][a-zA-Z0-9_]*)\}/',
+            function (array $matches) use ($collection): string {
+                $value = $this->findValueByName($collection, $matches[1]);
+
+                return var_export($value, true);
+            },
+            $choiceFilter,
+        ) ?? $choiceFilter;
+
+        $expressionParts = preg_split(
+            '/("(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\')/',
+            $expression,
+            -1,
+            PREG_SPLIT_DELIM_CAPTURE,
+        );
+        if (! is_array($expressionParts)) {
+            return false;
+        }
+
+        foreach ($expressionParts as $index => $part) {
+            if ($index % 2 === 1) {
+                continue;
+            }
+
+            $expressionParts[$index] = preg_replace_callback(
+                '/\b([a-zA-Z_][a-zA-Z0-9_]*)\b(?!\s*\()/',
+                static function (array $matches) use ($option): string {
+                    $column = $matches[1];
+                    if (! array_key_exists($column, $option)) {
+                        return $column;
+                    }
+
+                    return var_export($option[$column], true);
+                },
+                $part,
+            ) ?? $part;
+        }
+
+        try {
+            return (bool) Xpath::validate(implode('', $expressionParts), null);
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $collection
+     */
+    protected function findValueByName(array $collection, string $name): mixed
+    {
+        if (array_key_exists($name, $collection)) {
+            return $collection[$name];
+        }
+
+        foreach ($collection as $value) {
+            if (! is_array($value)) {
+                continue;
+            }
+
+            $found = $this->findValueByName($value, $name);
+            if ($found !== null) {
+                return $found;
+            }
+        }
+
+        return null;
     }
 
     protected function spreadsheetLineFromIndex(int $index): int

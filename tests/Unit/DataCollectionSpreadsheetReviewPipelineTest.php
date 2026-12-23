@@ -102,6 +102,80 @@ class DataCollectionSpreadsheetReviewPipelineTest extends TestCase
     }
 
     #[Test]
+    public function pipelineShouldNotRunConstraintForNullValueWhenItsRelevantConditionIsFalse(): void
+    {
+        $pipeline = $this->makePipelineWithSpreadsheet([
+            ['registro', 'individuos_registro/possui_altura', 'individuos_registro/altura_individuo'],
+            ['Registro', 'Possui altura?', 'Altura do indivíduo'],
+            ['registro_1', 'nao', null],
+            [null, null, '7'],
+        ]);
+
+        $pipeline->validateCollectionFromJson([
+            'children' => [
+                ['name' => 'registro', 'type' => 'text'],
+                [
+                    'name' => 'individuos_registro',
+                    'type' => 'repeat',
+                    'children' => [
+                        ['name' => 'possui_altura', 'type' => 'text'],
+                        [
+                            'name' => 'altura_individuo',
+                            'type' => 'text',
+                            'bind' => [
+                                'relevant' => "selected(\${possui_altura}, 'sim')",
+                                'constraint' => 'string-length(.) >= 3',
+                                'jr:constraintMsg' => 'Altura muito curta',
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ])->validateCollection();
+
+        self::assertFalse($pipeline->valid());
+    }
+
+    #[Test]
+    public function pipelineShouldReportConstraintErrorForValueInContinuationRow(): void
+    {
+        $pipeline = $this->makePipelineWithSpreadsheet([
+            ['registro', 'individuos_registro/possui_altura', 'individuos_registro/altura_individuo'],
+            ['Registro', 'Possui altura?', 'Altura do indivíduo'],
+            ['registro_1', 'nao', null],
+            [null, null, '7'],
+        ]);
+
+        $pipeline->validateCollectionFromJson([
+            'children' => [
+                ['name' => 'registro', 'type' => 'text'],
+                [
+                    'name' => 'individuos_registro',
+                    'type' => 'repeat',
+                    'children' => [
+                        ['name' => 'possui_altura', 'type' => 'text'],
+                        [
+                            'name' => 'altura_individuo',
+                            'type' => 'text',
+                            'bind' => [
+                                'relevant' => "selected(\${possui_altura}, 'sim')",
+                                'constraint' => 'string-length(.) >= 3',
+                                'jr:constraintMsg' => 'Altura muito curta',
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ])->validateCollection();
+
+        self::assertFalse($pipeline->valid());
+        self::assertCount(1, $pipeline->errors());
+        self::assertSame('individuos_registro/altura_individuo', $pipeline->errors()[0]['key']);
+        self::assertSame('7', $pipeline->errors()[0]['value']);
+        self::assertSame('Altura muito curta', $pipeline->errors()[0]['message']);
+    }
+
+    #[Test]
     public function compatibilityShouldIgnoreRepeatSubtreesAbsentFromSpreadsheetHeaders(): void
     {
         $pipeline = $this->makePipelineWithSpreadsheet([
@@ -659,6 +733,49 @@ class DataCollectionSpreadsheetReviewPipelineTest extends TestCase
             'estacao_amostral' => 3031,
             'unidade_amostral' => 30311,
         ], $result[0]);
+    }
+
+    #[Test]
+    public function pipelineShouldUseChoiceFilterContextForDuplicatedChoiceNames(): void
+    {
+        $pipeline = $this->makePipelineWithSpreadsheet([
+            ['regiao', 'bairro'],
+            ['Região', 'Bairro'],
+            ['Sul', 'Centro Sul'],
+            ['Sul', 'Centro Norte'],
+        ]);
+
+        $result = $pipeline
+            ->validateCollectionFromJson([
+                'children' => [
+                    ['name' => 'regiao', 'type' => 'select one'],
+                    [
+                        'name' => 'bairro',
+                        'type' => 'select one',
+                        'itemset' => 'bairros',
+                        'choice_filter' => '${regiao} = regiao',
+                        'children' => [
+                            ['name' => 'name', 'label' => 'label'],
+                        ],
+                    ],
+                ],
+            ], [
+                'regiao' => [
+                    ['label' => 'Norte', 'name' => 'norte'],
+                    ['label' => 'Sul', 'name' => 'sul'],
+                ],
+                'bairro' => [
+                    ['label' => 'Centro Norte', 'name' => 'centro', 'regiao' => 'norte'],
+                    ['label' => 'Centro Sul', 'name' => 'centro', 'regiao' => 'sul'],
+                ],
+            ])
+            ->process();
+
+        self::assertSame('centro', $result[0]['bairro']);
+        self::assertSame('Centro Norte', $result[1]['bairro']);
+        self::assertCount(1, $pipeline->errors());
+        self::assertSame('bairro', $pipeline->errors()[0]['key']);
+        self::assertStringContainsString('nao foi encontrado nas escolhas dinamicas', $pipeline->errors()[0]['message']);
     }
 
     #[Test]
